@@ -11,6 +11,7 @@ use itertools::Itertools;
 use owo_colors::OwoColorize;
 use thiserror::Error;
 use tracing::{debug, warn};
+use uv_auth::AuthPolicy;
 use uv_cache::{Cache, Refresh};
 use uv_client::{BaseClientBuilder, RegistryClientBuilder};
 use uv_configuration::{
@@ -23,7 +24,8 @@ use uv_distribution::{
 };
 use uv_distribution_types::{
     DependencyMetadata, HashCollection, IndexLocations, InstalledDist, Name,
-    NameRequirementSpecification, Requirement, RequiresPython, Resolution, UnresolvedRequirement,
+    NameRequirementSpecification, ProxyIndexConfigError, Requirement, RequiresPython, Resolution,
+    UnresolvedRequirement,
 };
 use uv_errors::{ErrorWithHints, Hinted, Hints};
 #[cfg(unix)]
@@ -56,20 +58,29 @@ use uv_workspace::WorkspaceCache;
 
 use uv_resolve_operations::{Error as ResolveError, resolution_markers, resolution_tags};
 
-/// Merge saved tool options with current configuration.
+/// Merge CLI options, the tool receipt, and current configuration, in order of precedence.
 ///
-/// When both name the same proxy route, use the current proxy settings in the receipt's position.
+/// A configured proxy replaces its saved copy in place.
 pub(crate) fn combine_tool_options(
+    mut args: ResolverInstallerOptions,
     mut receipt: ResolverInstallerOptions,
     mut filesystem: ResolverInstallerOptions,
-) -> ResolverInstallerOptions {
-    if let (Some(saved_proxies), Some(configured_proxies)) = (
-        &mut receipt.indexes.proxy_index,
-        &mut filesystem.indexes.proxy_index,
-    ) {
+) -> Result<ResolverInstallerOptions, ProxyIndexConfigError> {
+    // Resolve `proxy-for` against the merged indexes, including CLI overrides. Set the
+    // proxies aside so validation doesn't count a saved copy as a second declaration.
+    let cli_proxies = args.indexes.proxy_index.take();
+    let mut saved_proxies = receipt.indexes.proxy_index.take();
+    let mut configured_proxies = filesystem.indexes.proxy_index.take();
+    let mut options = args.combine(receipt.combine(filesystem));
+    if let (Some(saved_proxies), Some(configured_proxies)) =
+        (&mut saved_proxies, &mut configured_proxies)
+    {
+        let locations = IndexLocations::try_from(options.indexes.clone())?;
         for saved in saved_proxies.iter_mut() {
             if let Some(position) = configured_proxies.iter().position(|configured| {
-                saved.proxy_for == configured.proxy_for
+                saved
+                    .proxy_for
+                    .is_same_index(&configured.proxy_for, &locations)
                     && saved.name == configured.name
                     && saved.url.without_credentials() == configured.url.without_credentials()
                     && saved.artifact_base_url.without_credentials()
@@ -78,11 +89,21 @@ pub(crate) fn combine_tool_options(
                 // Use the configured proxy, which may have credentials omitted from the receipt.
                 // Keep its position among the saved proxies. Any additional live declaration
                 // remains in the list and fails duplicate validation.
-                *saved = configured_proxies.remove(position);
+                let mut configured = configured_proxies.remove(position);
+
+                // An anonymous request can get a 404 and fall through to the next index.
+                // Keep the receipt's `always` for both implicit and explicit `auto`.
+                if saved.authenticate == AuthPolicy::Always
+                    && configured.authenticate == AuthPolicy::Auto
+                {
+                    configured.authenticate = AuthPolicy::Always;
+                }
+                *saved = configured;
             }
         }
     }
-    receipt.combine(filesystem)
+    options.indexes.proxy_index = cli_proxies.combine(saved_proxies.combine(configured_proxies));
+    Ok(options)
 }
 
 /// An error raised when a tool package provides no executables.
