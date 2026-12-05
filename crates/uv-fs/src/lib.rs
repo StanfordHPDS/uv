@@ -969,9 +969,13 @@ pub fn is_virtualenv_base(path: impl AsRef<Path>) -> bool {
     path.as_ref().join("pyvenv.cfg").is_file()
 }
 
-/// Read the path in a `.venv` redirect file (PEP 832), relative to the file's directory.
+/// Read a `.venv` redirect file (PEP 832), resolving relative paths from its physical parent.
 pub fn read_venv_redirect(path: &Path) -> io::Result<PathBuf> {
-    let contents = fs_err::read_to_string(path)?;
+    // Canonicalize now, without checking, to ensure that if we succeed then we avoid a TOCTOU
+    // when reading. Canonicalisation can fail if the result is too long, so we only require it
+    // to succeed when we need it to resolve a relative path.
+    let physical_path = fs_err::canonicalize(path);
+    let contents = fs_err::read_to_string(physical_path.as_deref().unwrap_or(path))?;
     let line = contents
         .strip_suffix("\r\n")
         .or_else(|| contents.strip_suffix('\n'))
@@ -987,7 +991,14 @@ pub fn read_venv_redirect(path: &Path) -> io::Result<PathBuf> {
         ));
     }
 
-    Ok(path.parent().unwrap_or(Path::new("")).join(line))
+    let target = Path::new(line);
+    if target.is_absolute() {
+        return Ok(target.to_path_buf());
+    }
+
+    let mut physical_path = physical_path?;
+    physical_path.pop();
+    Ok(physical_path.simplified().join(target))
 }
 
 /// Whether the error is due to a lock being held.
@@ -1157,11 +1168,12 @@ mod tests {
     #[test_case("other environment\r\n"; "crlf")]
     fn read_venv_redirect_file(contents: &str) -> io::Result<()> {
         let tempdir = tempfile::tempdir()?;
-        let path = tempdir.path().join(".venv");
+        let directory = tempdir.path().simple_canonicalize()?;
+        let path = directory.join(".venv");
         fs_err::write(&path, contents)?;
         assert_eq!(
             read_venv_redirect(&path)?,
-            tempdir.path().join("other environment")
+            directory.join("other environment")
         );
         Ok(())
     }
