@@ -6,6 +6,7 @@ use crate::commands::project::run::RecursionLimitError;
 use crate::commands::python::install::InvalidUpgradeRequestError;
 use crate::commands::tool::NoExecutablesError;
 use crate::commands::tool::run::{ToolRunScriptError, ToolRunUsageError};
+use crate::commands::tool::upgrade::ToolUpgradeError;
 use uv_build_commands::Error as BuildError;
 use uv_command_support::Printer;
 
@@ -29,6 +30,7 @@ pub(crate) fn hints_for_error(err: &anyhow::Error) -> Hints<'static> {
     for cause in err.chain() {
         collect_hint::<AddDependencyError>(cause, &mut hints);
         collect_hint::<ToolRunUsageError>(cause, &mut hints);
+        collect_hint::<ToolUpgradeError>(cause, &mut hints);
         collect_hint::<Box<uv_resolver::NoSolutionError>>(cause, &mut hints);
         collect_hint::<uv_resolver::NoSolutionError>(cause, &mut hints);
         collect_hint::<uv_resolver::ResolveError>(cause, &mut hints);
@@ -59,6 +61,7 @@ pub(crate) fn hints_for_error(err: &anyhow::Error) -> Hints<'static> {
         collect_hint::<uv_requirements::ScriptRequirementsError>(cause, &mut hints);
         collect_hint::<uv_python_interpreter::InterpreterError>(cause, &mut hints);
         collect_hint::<uv_workspace::pyproject::SourceError>(cause, &mut hints);
+        collect_hint::<uv_workspace::WorkspaceError>(cause, &mut hints);
         collect_hint::<uv_distribution::LoweringError>(cause, &mut hints);
         collect_hint::<uv_virtualenv::Error>(cause, &mut hints);
         collect_hint::<uv_client::Error>(cause, &mut hints);
@@ -101,6 +104,20 @@ mod tests {
         assert_debug_snapshot!(hints.iter().collect::<Vec<_>>(), @r#"
         [
             "replace `python_version == '3.12'` with `python_version != '3.12'`",
+        ]
+        "#);
+    }
+
+    #[test]
+    fn collects_workspace_hint_for_missing_pyproject() {
+        let error = anyhow::Error::new(uv_workspace::WorkspaceError::from(
+            uv_workspace::WorkspaceErrorKind::MissingPyprojectToml,
+        ));
+
+        let hints = hints_for_error(&error);
+        assert_debug_snapshot!(hints.iter().collect::<Vec<_>>(), @r#"
+        [
+            "To create a project, run `uv init`.",
         ]
         "#);
     }

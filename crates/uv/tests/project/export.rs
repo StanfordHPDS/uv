@@ -18,7 +18,7 @@ use uv_static::EnvVars;
 use uv_test::archive::generate_source_archive;
 #[cfg(feature = "test-universal")]
 use uv_test::copy_dir_ignore;
-use uv_test::packse::{PackseServer, WheelBuilder, scenario::Scenario};
+use uv_test::packse::{PackseServer, WheelBuilder};
 #[cfg(all(feature = "test-universal", feature = "test-git"))]
 use uv_test::{READ_ONLY_GITHUB_SSH_DEPLOY_KEY, READ_ONLY_GITHUB_TOKEN, decode_token};
 use uv_test::{TestContext, apply_filters, uv_snapshot};
@@ -3696,8 +3696,8 @@ fn devrequirements_txt_() -> Result<()> {
         requires-python = ">=3.12"
         dependencies = ["typing-extensions"]
 
-        [tool.uv]
-        dev-dependencies = ["anyio"]
+        [dependency-groups]
+        dev = ["anyio"]
 
         [build-system]
         requires = ["uv_build>=0.7,<10000"]
@@ -3730,7 +3730,6 @@ fn devrequirements_txt_() -> Result<()> {
         # via project
 
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 5 packages in [TIME]
     ");
 
@@ -3746,7 +3745,6 @@ fn devrequirements_txt_() -> Result<()> {
         # via project
 
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 5 packages in [TIME]
     ");
 
@@ -3768,7 +3766,6 @@ fn devrequirements_txt_() -> Result<()> {
         # via anyio
 
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 5 packages in [TIME]
     ");
 
@@ -5823,18 +5820,10 @@ fn pep_751_supported_environments() -> Result<()> {
 fn pep_751_missing_hashes() -> Result<()> {
     let context = uv_test::test_context!("3.12");
 
-    let scenario = toml::from_str::<Scenario>(indoc! {r#"
-        name = "pylock-missing-hashes"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml_without_hashes(indoc! {r#"
         [packages.filelock.versions."3.13.1"]
         sdist = false
     "#})?;
-    let server = PackseServer::from_scenario_without_hashes(&scenario);
 
     let pyproject_toml = context.temp_dir.child("pyproject.toml");
     pyproject_toml.write_str(&formatdoc! {r#"
@@ -10746,8 +10735,8 @@ fn cyclonedx_export_dev_dependencies() -> Result<()> {
         requires-python = ">=3.12"
         dependencies = ["typing-extensions==4.10.0"]
 
-        [tool.uv]
-        dev-dependencies = ["urllib3==2.2.1"]
+        [dependency-groups]
+        dev = ["urllib3==2.2.1"]
 
         [build-system]
         requires = ["uv_build>=0.7,<10000"]
@@ -10821,7 +10810,6 @@ fn cyclonedx_export_dev_dependencies() -> Result<()> {
       ]
     }
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 3 packages in [TIME]
     warning: `uv export --format=cyclonedx1.5` is experimental and may change without warning. Pass `--preview-features sbom-export` to disable this warning.
     "#);
@@ -10879,7 +10867,6 @@ fn cyclonedx_export_dev_dependencies() -> Result<()> {
       ]
     }
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 3 packages in [TIME]
     warning: `uv export --format=cyclonedx1.5` is experimental and may change without warning. Pass `--preview-features sbom-export` to disable this warning.
     "#);
@@ -10931,7 +10918,6 @@ fn cyclonedx_export_dev_dependencies() -> Result<()> {
       ]
     }
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 3 packages in [TIME]
     warning: `uv export --format=cyclonedx1.5` is experimental and may change without warning. Pass `--preview-features sbom-export` to disable this warning.
     "#);

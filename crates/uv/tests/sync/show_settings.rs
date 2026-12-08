@@ -6,7 +6,7 @@ use test_case::test_case;
 use uv_redacted::SafeUrl;
 use uv_static::EnvVars;
 
-use uv_test::{TestContext, capture_uv_snapshot, diff_uv_snapshot, uv_snapshot};
+use uv_test::{TestContext, capture_uv_snapshot, diff_uv_snapshot, get_bin, uv_snapshot};
 
 /// Add shared arguments to a command.
 ///
@@ -1118,7 +1118,6 @@ fn tool_install_baseline() {
             indexes: IndexOptions {
                 index: None,
                 proxy_index: None,
-                saved_proxy_index: None,
                 index_url: None,
                 extra_index_url: None,
                 no_index: None,
@@ -2463,10 +2462,8 @@ fn resolve_both_special_fields() -> anyhow::Result<()> {
         version = "0.0.0"
 
         [dependency-groups]
+        dev = ["pytest"]
         mygroup = ["iniconfig"]
-
-        [tool.uv]
-        dev-dependencies = ["pytest"]
 
         [tool.uv.dependency-groups]
         mygroup = {requires-python = ">=3.12"}
@@ -2475,7 +2472,6 @@ fn resolve_both_special_fields() -> anyhow::Result<()> {
     let requirements_in = context.temp_dir.child("requirements.in");
     requirements_in.write_str("anyio>3.0.0")?;
 
-    // Resolution should succeed, but warn that the `pip` section in `pyproject.toml` is ignored.
     diff_uv_snapshot!(context.filters(), &baseline, add_shared_args(context.pip_compile())
         .arg("--show-settings")
         .arg("requirements.in"), @r#"
@@ -2548,13 +2544,6 @@ fn resolve_both_special_fields() -> anyhow::Result<()> {
              config_setting: ConfigSettings(
                  {},
              ),
-    ...
-             reinstall: None,
-         },
-     }
-    +
-    +----- stderr -----
-    +warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     ...
     "#
     );
@@ -2789,6 +2778,81 @@ fn valid_conflicts() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Unknown settings must not discard other settings from the same project.
+#[test]
+fn unknown_pyproject_setting() -> anyhow::Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
+    context
+        .temp_dir
+        .child("pyproject.toml")
+        .write_str(indoc::indoc! {r#"
+            [tool.ruff]
+            line-length = 100
+
+            [tool.uv]
+            unknown = "field"
+            "unknown.field" = true
+            cache-dir = "configured-cache"
+            package = false
+        "#})?;
+
+    // The usual test command passes `--cache-dir`, which takes precedence over the file.
+    uv_snapshot!(context.filters(), context.external_command(get_bin!())
+        .args(["cache", "dir"]), @r#"
+    exit_code: 0 (success)
+    ----- stdout -----
+    configured-cache
+
+    ----- stderr -----
+    warning: Ignoring unknown setting `tool.uv.unknown` in `pyproject.toml`
+    warning: Ignoring unknown setting `tool.uv."unknown.field"` in `pyproject.toml`
+    "#);
+
+    Ok(())
+}
+
+/// Distinguish a literal dotted key from the supported nested key of the same spelling.
+#[test]
+fn unknown_uv_toml_settings() -> anyhow::Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
+    context
+        .temp_dir
+        .child("uv.toml")
+        .write_str(indoc::indoc! {r#"
+            cache-dir = "configured-cache"
+            "pip.index-url" = "https://example.com/simple"
+
+            [audit]
+            unknown = true
+
+            [future]
+            nested = { enabled = true }
+
+            [pip]
+            index-url = "https://example.org/simple"
+            unknown = true
+            "unknown\"\\.field\u202E" = true
+        "#})?;
+
+    // The standard filters rewrite backslashes as path separators.
+    let filters: &[(&str, &str)] = &[];
+    uv_snapshot!(filters, context.external_command(get_bin!())
+        .args(["cache", "dir"]), @r#"
+    exit_code: 0 (success)
+    ----- stdout -----
+    configured-cache
+
+    ----- stderr -----
+    warning: Ignoring unknown setting `"pip.index-url"` in `uv.toml`
+    warning: Ignoring unknown setting `audit.unknown` in `uv.toml`
+    warning: Ignoring unknown setting `future` in `uv.toml`
+    warning: Ignoring unknown setting `pip.unknown` in `uv.toml`
+    warning: Ignoring unknown setting `pip."unknown\"\\.field\u202E"` in `uv.toml`
+    "#);
+
+    Ok(())
+}
+
 /// Read from a `--config-file` command line argument.
 #[test]
 #[cfg_attr(
@@ -2796,7 +2860,7 @@ fn valid_conflicts() -> anyhow::Result<()> {
     ignore = "Configuration tests are not yet supported on Windows"
 )]
 fn resolve_config_file() -> anyhow::Result<()> {
-    let context = uv_test::test_context!("3.12").with_filtered_config_keys();
+    let context = uv_test::test_context!("3.12");
 
     // Write a `uv.toml` to a temporary location. (Use the cache directory for convenience, since
     // it's already obfuscated in the fixtures.)
@@ -2919,12 +2983,7 @@ fn resolve_config_file() -> anyhow::Result<()> {
         .arg("requirements.in"), @"
     exit_code: 2 (failure)
     ----- stderr -----
-    error: Failed to parse: [CACHE_DIR]/uv.toml
-      cause: TOML parse error at line 1, column 2
-               |
-             1 | [project]
-               |  ^^^^^^^
-             unknown field `project`, expected one of [...]
+    error: Failed to parse `[CACHE_DIR]/uv.toml`. The `project` field is not allowed in a `uv.toml` file. `project` is only applicable in the context of a project, and should be placed in a `pyproject.toml` file instead.
     "
     );
 

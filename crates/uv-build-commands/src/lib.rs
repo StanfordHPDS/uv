@@ -29,8 +29,9 @@ use uv_distribution_filename::{
     DistFilename, SourceDistExtension, SourceDistFilename, WheelFilename,
 };
 use uv_distribution_types::{
-    ConfigSettings, DependencyMetadata, ExtraBuildVariables, IndexLocations,
-    NameRequirementSpecification, PackageConfigSettings, Requirement, SourceDist,
+    BuildableSource, ConfigSettings, DependencyMetadata, ExtraBuildVariables, IndexLocations,
+    IsBuildBackendError, NameRequirementSpecification, PackageConfigSettings, Requirement,
+    SourceDist,
 };
 use uv_errors::{Hinted, Hints};
 use uv_fs::{Simplified, normalize_path, relative_to};
@@ -130,6 +131,37 @@ pub enum Error {
 impl From<PythonSelectionError> for Error {
     fn from(error: PythonSelectionError) -> Self {
         Self::PythonSelection(Box::new(error))
+    }
+}
+
+impl Error {
+    fn is_user_failure(&self) -> bool {
+        match self {
+            Self::BuildDispatch(error) => error.is_user_failure(),
+            Self::BuildFrontend(error) => error.is_user_failure(),
+            Self::Operations(error) => error.is_user_failure(),
+            Self::FlatIndex(error) => error.is_user_failure(),
+            Self::ClientBuild(error) => error.is_user_failure(),
+            Self::UnsatisfiedBuildRequirement(_) | Self::HashStrategy(_) => true,
+            Self::Io(_)
+            | Self::FindOrDownloadPython(_)
+            | Self::WheelFromSdistRequiresFlag
+            | Self::SdistFromSdist
+            | Self::Extract(_)
+            | Self::Join(_)
+            | Self::BuildBackend(_)
+            | Self::RequirementsCheck(_)
+            | Self::PythonSelection(_)
+            | Self::Fmt(_)
+            | Self::ListForcePep517
+            | Self::ListNonUv { .. }
+            | Self::InvalidSourceDistExt(..)
+            | Self::InvalidBuiltSourceDistFilename(_)
+            | Self::InvalidBuiltWheelFilename(_)
+            | Self::NameMismatch(..)
+            | Self::VersionMismatch(..)
+            | Self::ClearSource { .. } => false,
+        }
     }
 }
 
@@ -494,7 +526,7 @@ pub async fn build_frontend(
     }))
     .await;
 
-    let mut success = true;
+    let mut status = ExitStatus::Success;
     for (source, result) in results {
         match result {
             Ok(messages) => {
@@ -503,19 +535,18 @@ pub async fn build_frontend(
                 }
             }
             Err(err) => {
+                if !err.is_user_failure() {
+                    status = ExitStatus::Error;
+                } else if matches!(status, ExitStatus::Success) {
+                    status = ExitStatus::Failure;
+                }
                 let err = anyhow::Error::from(err).context(format!("Failed to build `{source}`"));
                 render_error(&err, printer)?;
-
-                success = false;
             }
         }
     }
 
-    if success {
-        Ok(ExitStatus::Success)
-    } else {
-        Ok(ExitStatus::Error)
-    }
+    Ok(status)
 }
 
 #[expect(clippy::fn_params_excessive_bools)]
@@ -1178,7 +1209,7 @@ async fn build_sdist(
                     source.path(),
                     None,
                     version_id,
-                    dist,
+                    dist.map(BuildableSource::Dist).as_ref(),
                     sources,
                     BuildKind::Sdist,
                     build_output,
@@ -1291,7 +1322,7 @@ async fn build_wheel(
                     source.path(),
                     None,
                     version_id,
-                    dist,
+                    dist.map(BuildableSource::Dist).as_ref(),
                     &sources,
                     BuildKind::Wheel,
                     build_output,

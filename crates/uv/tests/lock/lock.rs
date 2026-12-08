@@ -9498,14 +9498,7 @@ fn lock_requires_python_fork() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_requires_python_fork_wheels() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "requires-python-fork-wheels"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = false
         wheel_tags = ["cp312-cp312-any", "cp313-cp313-any"]
@@ -9624,14 +9617,7 @@ fn lock_requires_python_fork_wheels() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_requires_python_fork_wheels_future() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "requires-python-fork-wheels-future"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = false
         wheel_tags = ["cp312-cp312-any"]
@@ -9663,14 +9649,7 @@ fn lock_requires_python_fork_wheels_future() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_requires_python_fork_wheels_compatible() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "requires-python-fork-wheels-compatible"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         wheel_tags = ["cp313-cp313-any"]
 
@@ -9715,14 +9694,7 @@ fn lock_requires_python_fork_wheels_compatible() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_requires_python_wheels_stable_abi() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "requires-python-wheels-stable-abi"
-
-        [root]
-
-        [expected]
-        satisfiable = false
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = false
         wheel_tags = ["cp313-abi3-any"]
@@ -10804,15 +10776,14 @@ fn lock_dev() -> Result<()> {
         requires-python = ">=3.12"
         dependencies = ["iniconfig"]
 
-        [tool.uv]
-        dev-dependencies = ["typing-extensions @ https://files.pythonhosted.org/packages/26/9f/ad63fc0248c5379346306f8668cda6e2e2e9c95e01216d2b8ffd9ff037d0/typing_extensions-4.12.2-py3-none-any.whl"]
+        [dependency-groups]
+        dev = ["typing-extensions @ https://files.pythonhosted.org/packages/26/9f/ad63fc0248c5379346306f8668cda6e2e2e9c95e01216d2b8ffd9ff037d0/typing_extensions-4.12.2-py3-none-any.whl"]
         "#,
     )?;
 
     uv_snapshot!(context.filters(), context.lock(), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 3 packages in [TIME]
     ");
 
@@ -10873,7 +10844,6 @@ fn lock_dev() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock().arg("--locked"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 3 packages in [TIME]
     ");
 
@@ -10881,7 +10851,6 @@ fn lock_dev() -> Result<()> {
     uv_snapshot!(context.filters(), context.sync().arg("--frozen").arg("--no-dev"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Prepared 1 package in [TIME]
     Installed 1 package in [TIME]
      + iniconfig==2.0.0
@@ -10891,7 +10860,6 @@ fn lock_dev() -> Result<()> {
     uv_snapshot!(context.filters(), context.sync().arg("--frozen"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Installed 1 package in [TIME]
      + typing-extensions==4.12.2 (from https://files.pythonhosted.org/packages/26/9f/ad63fc0248c5379346306f8668cda6e2e2e9c95e01216d2b8ffd9ff037d0/typing_extensions-4.12.2-py3-none-any.whl)
     ");
@@ -14917,6 +14885,8 @@ fn lock_peer_member() -> Result<()> {
     exit_code: 2 (failure)
     ----- stderr -----
     error: No `pyproject.toml` found in current directory or any parent directory
+
+    hint: To create a project, run `uv init`.
     ");
 
     Ok(())
@@ -15156,8 +15126,8 @@ fn lock_dev_transitive() -> Result<()> {
         requires-python = ">=3.12"
         dependencies = []
 
-        [tool.uv]
-        dev-dependencies = ["anyio"]
+        [dependency-groups]
+        dev = ["anyio"]
         "#,
     )?;
 
@@ -15202,8 +15172,8 @@ fn lock_dev_transitive() -> Result<()> {
         requires = ["uv_build>=0.7,<10000"]
         build-backend = "uv_build"
 
-        [tool.uv]
-        dev-dependencies = ["typing-extensions>4"]
+        [dependency-groups]
+        dev = ["typing-extensions>4"]
         "#,
     )?;
 
@@ -15213,7 +15183,6 @@ fn lock_dev_transitive() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock().current_dir(&bar), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `baz/pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Using CPython 3.12.[X] interpreter at: [PYTHON-3.12]
     Resolved 5 packages in [TIME]
     ");
@@ -15306,6 +15275,8 @@ fn lock_dev_transitive() -> Result<()> {
     exit_code: 2 (failure)
     ----- stderr -----
     error: No `pyproject.toml` found in current directory or any parent directory
+
+    hint: To create a project, run `uv init`.
     ");
 
     Ok(())
@@ -16228,8 +16199,8 @@ fn lock_no_sources() -> Result<()> {
         requires-python = ">=3.12"
         dependencies = ["anyio"]
 
-        [tool.uv]
-        dev-dependencies = ["typing-extensions>4"]
+        [dependency-groups]
+        dev = ["typing-extensions>4"]
 
         [tool.uv.sources]
         anyio = { path = "./anyio" }
@@ -16258,7 +16229,6 @@ fn lock_no_sources() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock(), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 4 packages in [TIME]
     ");
 
@@ -16331,7 +16301,6 @@ fn lock_no_sources() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock().arg("--locked"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 4 packages in [TIME]
     ");
 
@@ -16339,7 +16308,6 @@ fn lock_no_sources() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock().arg("--no-sources"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 5 packages in [TIME]
     Updated anyio v0.1.0 -> v4.3.0
     Added idna v3.6
@@ -16427,7 +16395,6 @@ fn lock_no_sources() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock().arg("--no-sources").arg("--locked"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 5 packages in [TIME]
     ");
 
@@ -25267,15 +25234,7 @@ fn lock_metadata_free_root_extra_project_conflicting_workspace_extra() -> Result
 #[test]
 fn lock_metadata_free_nested_group_conditional_registry_constraint() -> Result<()> {
     let context = uv_test::test_context!("3.13");
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "nested-group-conditional-registry-constraint"
-
-        [root]
-        requires = []
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.ok.versions."1.0.0".extras]
         first = []
         second = []
@@ -27935,8 +27894,8 @@ fn lock_dev_dependencies_alias() -> Result<()> {
         requires-python = ">=3.12"
         dependencies = []
 
-        [tool.uv]
-        dev-dependencies = ["iniconfig"]
+        [dependency-groups]
+        dev = ["iniconfig"]
         "#,
     )?;
 
@@ -27978,7 +27937,6 @@ fn lock_dev_dependencies_alias() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock().arg("--locked"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 2 packages in [TIME]
     ");
 
@@ -27991,15 +27949,14 @@ fn lock_dev_dependencies_alias() -> Result<()> {
         requires-python = ">=3.12"
         dependencies = ["typing-extensions"]
 
-        [tool.uv]
-        dev-dependencies = ["iniconfig"]
+        [dependency-groups]
+        dev = ["iniconfig"]
         "#,
     )?;
 
     uv_snapshot!(context.filters(), context.lock(), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 3 packages in [TIME]
     Added typing-extensions v4.10.0
     ");
@@ -29001,8 +28958,8 @@ fn lock_non_project_fork() -> Result<()> {
         [tool.uv.workspace]
         members = []
 
-        [tool.uv]
-        dev-dependencies = [
+        [dependency-groups]
+        dev = [
             "anyio < 3 ; python_version >= '3.11'",
             "anyio > 3 ; python_version < '3.11'",
         ]
@@ -29136,8 +29093,8 @@ fn lock_non_project_fork() -> Result<()> {
         [tool.uv.workspace]
         members = []
 
-        [tool.uv]
-        dev-dependencies = [
+        [dependency-groups]
+        dev = [
             "anyio < 3 ; python_version >= '3.11'",
             "anyio > 3 ; python_version < '3.11'",
             "iniconfig"
@@ -29181,8 +29138,8 @@ fn lock_non_project_conditional() -> Result<()> {
         [tool.uv.workspace]
         members = []
 
-        [tool.uv]
-        dev-dependencies = ["anyio > 3 ; sys_platform == 'linux'"]
+        [dependency-groups]
+        dev = ["anyio > 3 ; sys_platform == 'linux'"]
         "#,
     )?;
 
@@ -29493,8 +29450,8 @@ fn lock_non_project_sources() -> Result<()> {
         [tool.uv.workspace]
         members = []
 
-        [tool.uv]
-        dev-dependencies = ["idna"]
+        [dependency-groups]
+        dev = ["idna"]
 
         [tool.uv.sources]
         idna = { url = "https://files.pythonhosted.org/packages/d7/77/ff688d1504cdc4db2a938e2b7b9adee5dd52e34efbd2431051efc9984de9/idna-3.2-py3-none-any.whl" }
@@ -29777,15 +29734,14 @@ fn lock_dropped_dev_extra() -> Result<()> {
         version = "0.1.0"
         requires-python = ">=3.12"
 
-        [tool.uv]
-        dev-dependencies = ["coverage[toml]"]
+        [dependency-groups]
+        dev = ["coverage[toml]"]
         "#,
     )?;
 
     uv_snapshot!(context.filters(), context.lock(), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 2 packages in [TIME]
     ");
 
@@ -29843,7 +29799,6 @@ fn lock_dropped_dev_extra() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock().arg("--locked"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 2 packages in [TIME]
     ");
 
@@ -29852,7 +29807,6 @@ fn lock_dropped_dev_extra() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock().arg("--locked").arg("--offline").arg("--no-cache"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 2 packages in [TIME]
     ");
 
@@ -29860,7 +29814,6 @@ fn lock_dropped_dev_extra() -> Result<()> {
     uv_snapshot!(context.filters(), context.sync().arg("--frozen"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Prepared 1 package in [TIME]
     Installed 1 package in [TIME]
      + coverage==7.4.4
@@ -31702,7 +31655,9 @@ fn lock_explicit_virtual_project() -> Result<()> {
 
         [tool.uv]
         package = false
-        dev-dependencies = [
+
+        [dependency-groups]
+        dev = [
             "anyio"
         ]
         "#,
@@ -31711,7 +31666,6 @@ fn lock_explicit_virtual_project() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock(), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 11 packages in [TIME]
     ");
 
@@ -31863,7 +31817,6 @@ fn lock_explicit_virtual_project() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock().arg("--locked"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 11 packages in [TIME]
     ");
 
@@ -31872,7 +31825,6 @@ fn lock_explicit_virtual_project() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock().arg("--locked").arg("--offline").arg("--no-cache"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 11 packages in [TIME]
     ");
 
@@ -31880,7 +31832,6 @@ fn lock_explicit_virtual_project() -> Result<()> {
     uv_snapshot!(context.filters(), context.sync().arg("--frozen"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Prepared 9 packages in [TIME]
     Installed 9 packages in [TIME]
      + anyio==4.3.0
@@ -31912,8 +31863,8 @@ fn lock_implicit_virtual_project() -> Result<()> {
         requires-python = ">=3.12"
         dependencies = ["black"]
 
-        [tool.uv]
-        dev-dependencies = [
+        [dependency-groups]
+        dev = [
             "anyio"
         ]
         "#,
@@ -31922,7 +31873,6 @@ fn lock_implicit_virtual_project() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock(), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 11 packages in [TIME]
     ");
 
@@ -32074,7 +32024,6 @@ fn lock_implicit_virtual_project() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock().arg("--locked"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 11 packages in [TIME]
     ");
 
@@ -32083,7 +32032,6 @@ fn lock_implicit_virtual_project() -> Result<()> {
     uv_snapshot!(context.filters(), context.lock().arg("--locked").arg("--offline").arg("--no-cache"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Resolved 11 packages in [TIME]
     ");
 
@@ -32091,7 +32039,6 @@ fn lock_implicit_virtual_project() -> Result<()> {
     uv_snapshot!(context.filters(), context.sync().arg("--frozen"), @"
     exit_code: 0 (success)
     ----- stderr -----
-    warning: The `tool.uv.dev-dependencies` field (used in `pyproject.toml`) is deprecated and will be removed in a future release; use `dependency-groups.dev` instead
     Prepared 9 packages in [TIME]
     Installed 9 packages in [TIME]
      + anyio==4.3.0
@@ -43765,14 +43712,7 @@ fn lock_omit_wheels_exclude_newer() -> Result<()> {
 #[test]
 fn lock_omit_attached_artifacts_exclude_newer() -> Result<()> {
     // The cutoff falls between the 2024-03-25 and 2024-03-27 uploads.
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "post-cutoff-attached-artifacts"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = { upload_time = "2024-03-25T00:00:00Z" }
         wheel = { upload_time = "2024-03-27T00:00:00Z" }
@@ -47045,14 +46985,7 @@ fn lock_unsupported_wheel_url_required_platform() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_required_environment_python_fork() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "required-environment-python-fork"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = false
         wheel_tags = ["cp312-abi3-manylinux_2_17_x86_64"]
@@ -47154,14 +47087,7 @@ fn lock_required_environment_python_fork() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_required_environment_macos_release() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "required-environment-macos-release"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = false
         wheel_tags = ["py3-none-macosx_14_0_arm64", "py3-none-macosx_26_0_arm64"]
@@ -47292,14 +47218,7 @@ fn lock_required_environment_macos_release() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_required_environment_macos_release_python_fork() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "required-environment-macos-release-python-fork"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = false
         wheel_tags = ["cp312-cp312-macosx_14_0_arm64", "cp313-cp313-macosx_14_0_arm64"]
@@ -47408,10 +47327,6 @@ fn lock_required_environment_macos_release_python_fork() -> Result<()> {
 
 #[cfg(feature = "test-universal")]
 const PLATFORM_PIN_INDEX: &str = indoc! {r#"
-    name = "platform-spelling-interval"
-    [root]
-    [expected]
-    satisfiable = true
     [packages.a.versions."1"]
     [packages.a.versions."2"]
 "#};
@@ -47419,7 +47334,7 @@ const PLATFORM_PIN_INDEX: &str = indoc! {r#"
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_platform_version_spelling_interval() -> Result<()> {
-    let server = PackseServer::from_toml(PLATFORM_PIN_INDEX)?;
+    let server = PackseServer::from_inline_toml(PLATFORM_PIN_INDEX)?;
     let context = uv_test::test_context!("3.12");
     context.temp_dir.child("pyproject.toml").write_str(indoc! {r#"
         [project]
@@ -47475,14 +47390,7 @@ fn assert_platform_pin_forks(lock: &str, first: &str, second: &str) -> Result<()
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_required_environment_generic_python_wheel() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "required-environment-generic-python-wheel"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = false
         wheel_tags = ["py310-none-any"]
@@ -47534,14 +47442,7 @@ fn lock_required_environment_generic_python_wheel() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_required_environment_wheel_url_fork() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "required-environment-wheel-url-fork"
-
-        [root]
-
-        [expected]
-        satisfiable = false
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = false
         wheel_tags = ["py3-none-manylinux_2_17_aarch64.macosx_11_0_x86_64"]
@@ -47719,14 +47620,7 @@ fn lock_supported_environment_wheel_only_package_requires_compatible_wheels() ->
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_prunes_macos_aarch64_fork() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "prune-macos-aarch64-fork"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = false
         wheel_tags = ["py3-none-manylinux_2_17_aarch64"]
@@ -48366,14 +48260,7 @@ fn lock_frozen_warning() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_version_constraints() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "resolution-inputs-version-constraints"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         requires = ["b"]
         sdist = false
@@ -48846,14 +48733,7 @@ fn lock_resolution_inputs_individual_constraints() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_extra_constraints() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "resolution-inputs-extra-constraints"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = false
 
@@ -48934,14 +48814,7 @@ fn lock_resolution_inputs_extra_constraints() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_recursive_extra_constraints() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "resolution-inputs-recursive-extra-constraints"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = false
 
@@ -49129,14 +49002,7 @@ fn lock_resolution_inputs_recursive_extra_constraints() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_constraint_markers() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "resolution-inputs-constraint-markers"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         requires = ["b"]
         sdist = false
@@ -49458,14 +49324,7 @@ fn lock_resolution_inputs_constraint_markers() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_source_constraints() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "resolution-inputs-source-constraints"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         requires = ["b"]
         sdist = false
@@ -49673,14 +49532,7 @@ fn lock_resolution_inputs_source_constraints() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_prerelease_constraints() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "resolution-inputs-prerelease-constraints"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         requires = ["b"]
         sdist = false
@@ -49869,14 +49721,7 @@ fn lock_resolution_inputs_prerelease_constraints() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_local_source_constraints() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "resolution-inputs-local-prerelease"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.b.versions."1.0.0a1"]
         sdist = false
     "#})?;
@@ -50236,11 +50081,7 @@ fn lock_resolution_inputs_prune_unused_inputs() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_shadowed_override() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "resolution-inputs-shadowed-override"
-        [root]
-        [expected]
-        satisfiable = true
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.child.versions."1.0"]
         sdist = false
     "#})?;
@@ -50391,11 +50232,7 @@ fn lock_resolution_inputs_new_exclusion() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_empty_scopes() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "resolution-inputs-empty-scopes"
-        [root]
-        [expected]
-        satisfiable = true
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.child.versions."1.0"]
         sdist = false
     "#})?;
@@ -50934,13 +50771,7 @@ fn lock_resolution_inputs_candidate_policy_override() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_refresh_new_exclusion() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "resolution-inputs-refresh-new-exclusion"
-
-        [root]
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.child.versions."1.0.0"]
         requires = ["missing"]
         sdist = false
@@ -51015,14 +50846,7 @@ fn lock_resolution_inputs_refresh_new_exclusion() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_backtracking() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "resolution-inputs-backtracking"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         sdist = false
 
@@ -51540,14 +51364,7 @@ fn lock_resolution_inputs_metadata_unknown_version() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_if_necessary_prerelease_constraint() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "prerelease-constraint-policy"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         requires = ["b"]
         sdist = false
@@ -51687,14 +51504,7 @@ fn lock_resolution_inputs_if_necessary_prerelease_constraint() -> Result<()> {
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_resolution_inputs_package_prerelease_constraint() -> Result<()> {
-    let server = PackseServer::from_toml(indoc! {r#"
-        name = "resolution-inputs-package-prerelease"
-
-        [root]
-
-        [expected]
-        satisfiable = true
-
+    let server = PackseServer::from_inline_toml(indoc! {r#"
         [packages.a.versions."1.0.0"]
         requires = ["b"]
         sdist = false
