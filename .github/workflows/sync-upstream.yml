@@ -1,18 +1,42 @@
 name: "Sync fork with upstream"
 
+# Monthly, on the 1st. This fork exists to track upstream, so every other
+# workflow is kept disabled: the steps around the sync switch off any that
+# are active, including workflows upstream adds in the merged commits.
 on:
   schedule:
-    - cron: "0 6 * * *"
+    - cron: "0 6 1 * *"
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   sync:
     runs-on: ubuntu-latest
+    env:
+      REPO: ${{ github.repository }}
     steps:
+      - name: Disable other workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$REPO/actions/workflows" --paginate \
+            --jq '.workflows[] | select(.state == "active") | select(.path | startswith(".github/workflows/")) | select(.path != ".github/workflows/sync-upstream.yml") | .id' |
+          while read -r id; do
+            gh api --method PUT "repos/$REPO/actions/workflows/$id/disable"
+          done
       - name: Sync fork
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: gh repo sync StanfordHPDS/uv
+      - name: Disable workflows added by the sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$REPO/actions/workflows" --paginate \
+            --jq '.workflows[] | select(.state == "active") | select(.path | startswith(".github/workflows/")) | select(.path != ".github/workflows/sync-upstream.yml") | .id' |
+          while read -r id; do
+            gh api --method PUT "repos/$REPO/actions/workflows/$id/disable"
+          done
