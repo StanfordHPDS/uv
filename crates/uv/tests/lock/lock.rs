@@ -34514,6 +34514,43 @@ fn lock_multiple_sources_conflict() -> Result<()> {
     Ok(())
 }
 
+/// Ensure that non-adjacent overlapping source markers are rejected.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_multiple_sources_non_adjacent_conflict() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(
+        r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["iniconfig"]
+
+        [tool.uv.sources]
+        iniconfig = [
+            { url = "https://files.pythonhosted.org/packages/ef/a6/62565a6e1cf69e10f5727360368e451d4b7f58beeac6173dc9db836a5b46/iniconfig-2.0.0-py3-none-any.whl", marker = "sys_platform == 'win32' and python_version == '3.12'" },
+            { url = "https://files.pythonhosted.org/packages/ef/a6/62565a6e1cf69e10f5727360368e451d4b7f58beeac6173dc9db836a5b46/iniconfig-2.0.0-py3-none-any.whl", marker = "sys_platform == 'linux'" },
+            { url = "https://files.pythonhosted.org/packages/d7/4b/cbd8e699e64a6f16ca3a8220661b5f83792b3017d0f79807cb8708d33913/iniconfig-2.0.0.tar.gz", marker = "sys_platform == 'win32'" },
+        ]
+        "#,
+    )?;
+
+    uv_snapshot!(context.filters(), context.lock(), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: Failed to parse: pyproject.toml
+      cause: Failed to parse `tool.uv.sources`
+      cause: Source markers must be disjoint, but the following markers overlap: `python_full_version == '3.12.*' and sys_platform == 'win32'` and `sys_platform == 'win32'`.
+
+    hint: replace `sys_platform == 'win32'` with `python_full_version != '3.12.*' and sys_platform == 'win32'`
+    ");
+
+    Ok(())
+}
+
 #[cfg(feature = "test-universal")]
 #[test]
 fn lock_multiple_sources_no_marker() -> Result<()> {
@@ -35704,6 +35741,58 @@ fn lock_multiple_index_with_absent_group() -> Result<()> {
     error: Failed to build `project @ file://[TEMP_DIR]/`
       cause: Source entry for `jinja2` only applies to dependency group `cu118`, but `jinja2` was not found under the `dependency-groups` section for that group. When a group is present on a source (e.g., `group = "cu118"`), the relevant package must be included in the `dependency-groups` section for that extra (e.g., `dependency-groups = { "cu118" = ["jinja2"] }`).
     "#);
+
+    Ok(())
+}
+
+/// A group index that only applies outside `requires-python` must not pin the base dependency.
+#[cfg(feature = "test-universal")]
+#[test]
+fn lock_group_index_outside_requires_python() -> Result<()> {
+    let context = uv_test::test_context!("3.13");
+    let default = PackseServer::from_inline_toml(r#"[packages.six.versions."1.0.0"]"#)?;
+    let alternate = PackseServer::from_inline_toml(r#"[packages.six.versions."2.0.0"]"#)?;
+
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(&formatdoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.13"
+        dependencies = ["six"]
+
+        [dependency-groups]
+        a = ["six"]
+
+        [tool.uv.sources]
+        six = {{ index = "alternate", group = "a", marker = "python_version < '3.13'" }}
+
+        [[tool.uv.index]]
+        name = "alternate"
+        url = "{}"
+        explicit = true
+        "#, alternate.index_url()})?;
+
+    uv_snapshot!(context.filters(), context.lock()
+        .arg("--index-url")
+        .arg(default.index_url()), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 2 packages in [TIME]
+    ");
+
+    uv_snapshot!(context.filters(), context.sync()
+        .arg("--frozen")
+        .arg("--group")
+        .arg("a")
+        .arg("--dry-run"), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Would use project environment at: .venv
+    Would download 1 package
+    Would install 1 package
+     + six==1.0.0
+    ");
 
     Ok(())
 }
